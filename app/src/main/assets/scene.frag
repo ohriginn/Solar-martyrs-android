@@ -1,168 +1,116 @@
 #version 300 es
 precision highp float;
 precision highp int;
-out vec4 fragColor;
-// Solar Martyrs: The Condemned. Original texture art and original simulated
-// mantle data, ported to native Scene effect syntax (mobile-safe floats).
-// [COMBO] {"material":"ui_editor_properties_audio_response","combo":"AUDIOPROCESSING","type":"audioprocessingoptions","default":3}
-uniform sampler2D g_Texture0; // {"material":"framebuffer","label":"Framebuffer","hidden":true}
-uniform sampler2D g_Texture1; // {"material":"silk","label":"Original silk","hidden":true}
-uniform sampler2D g_Texture2; // {"material":"motion","label":"Original simulated motion","hidden":true}
-uniform sampler2D g_Texture3; // {"material":"lighting","label":"Original simulated lighting","hidden":true}
-uniform sampler2D g_Texture4; // {"material":"marble","label":"Original marble","hidden":true}
-uniform sampler2D g_Texture5; // {"material":"fields","label":"Original relief fields","hidden":true}
-uniform sampler2D g_Texture6; // {"material":"rays","label":"Original rays","hidden":true}
-uniform sampler2D g_Texture7; // {"material":"pool","label":"Original water","hidden":true}
-uniform sampler2D g_Texture8; // {"material":"tears","label":"Original tear animation","hidden":true}
-uniform vec4 g_Texture0Resolution;
-uniform vec4 g_Texture1Resolution;
-uniform vec4 g_Texture2Resolution;
-uniform vec4 g_Texture3Resolution;
-uniform vec4 g_Texture4Resolution;
-uniform vec4 g_Texture5Resolution;
-uniform vec4 g_Texture6Resolution;
-uniform vec4 g_Texture7Resolution;
-uniform vec4 g_Texture8Resolution;
-uniform float g_Time;
-uniform float g_AudioSpectrum16Left[16];
-uniform float g_AudioSpectrum16Right[16];
-uniform vec4 u_Layout; // {"material":"layout","label":"Canvas width height and halo center","default":"1080 2400 540 1104"}
-uniform float u_BackgroundScale;
-uniform vec4 u_Framing; // {"material":"framing","label":"Art scale / silk panel span / sensitivity / ambient motion","default":"1.44 0.14 1 1"}
-uniform vec4 u_Drive; // {"material":"drive","label":"Live envelope","default":"0 0 0 0"}
-uniform vec4 u_Event0; // {"material":"event0","label":"Impulse 1","default":"0 0 0 0"}
-uniform vec4 u_Event1; // {"material":"event1","label":"Impulse 2","default":"0 0 0 0"}
-uniform vec4 u_Event2; // {"material":"event2","label":"Impulse 3","default":"0 0 0 0"}
 in vec2 v_TexCoord;
-
-vec2 atlasUV(float f,vec2 u,vec4 dim) {
- vec2 tile=vec2(mod(f,17.0),floor(f/17.0));
- return (tile*vec2(153.0,87.0)+clamp(u,0.0,1.0)*vec2(152.0,86.0)+vec2(.5,.5))*dim.zw/vec2(2601.0,1740.0)/dim.xy;
+out vec4 fragColor;
+uniform sampler2D u_Veil;
+uniform sampler2D u_Relic;
+uniform float u_Time;
+uniform float u_Aspect;
+uniform float u_CenterY;
+uniform float u_RelicScale;
+uniform float u_BackgroundZoom;
+uniform vec4 u_Drive;
+uniform vec4 u_Event0;
+uniform vec4 u_Event1;
+uniform vec4 u_Event2;
+uniform float u_Bands[16];
+const float TAU=6.28318530718;
+const vec3 GOLD=vec3(1.0,.75,.35);
+float hash(float n){return fract(sin(n*127.1+27.43)*43758.5453);}
+float bell(float x){return exp(-x*x);}
+float ink(float d,float w){return 1.0-smoothstep(w*.65,w*1.65,abs(d));}
+float spectrum(float n){
+ float b=0.0;
+ for(int i=0;i<16;i++) b+=max(0.0,1.0-abs(float(i)-n))*u_Bands[i];
+ return clamp(b,0.0,1.0);
 }
-vec3 shapeAt(float f,vec2 u){
- return texture(g_Texture2,atlasUV(f,u,g_Texture2Resolution)).rgb*vec3(72.0,66.0,250.0)-vec3(32.0,32.0,80.0);
+float pulse(float dist,vec4 e){
+ if(e.z<.001||e.y>1.16)return 0.0;
+ float front=dist-.14-e.y*.65;
+ return e.z*bell(front/.115)*sin(front*34.0+e.x*.77)*exp(-e.y*1.2);
 }
-vec3 lightAt(float f,vec2 u){
- return texture(g_Texture3,atlasUV(f,u,g_Texture3Resolution)).rgb*vec3(1.95,35.0,1.2)-vec3(.75,17.0,.6);
+vec3 veil(vec2 uv){
+ vec2 q=(uv-.5)/u_BackgroundZoom+.5;
+ vec2 rel=(uv-vec2(.5,u_CenterY))*vec2(1.0,1.0/u_Aspect);
+ float d=length(rel),t=u_Time;
+ float hit=clamp(u_Drive.x,0.0,1.0);
+ float ripple=pulse(d,u_Event0)+pulse(d,u_Event1)+pulse(d,u_Event2);
+ vec2 dir=rel/max(d,.02);
+ // Fresh analytic cloth deformation: slow layered currents, local ripples and
+ // transient displacement. No old cloth frames, meshes or motion atlases.
+ vec2 current=vec2(.008*sin(q.y*9.3+q.x*3.2+t*.63)+.004*sin(q.y*21.0-t*.43),
+                   .005*sin(q.x*8.0-q.y*6.0+t*.48)+.003*sin(q.x*19.0+q.y*9.0-t*.39));
+ vec2 reaction=dir*vec2(.018,.018*u_Aspect)*ripple;
+ reaction+=vec2(.007*sin(q.y*15.0+q.x*8.0-t*2.2),.004*cos(q.x*12.0-q.y*9.0+t*2.0))*hit;
+ vec2 s=clamp(q+current+reaction,vec2(.001),vec2(.999));
+ vec3 c=texture(u_Veil,s).rgb;
+ float gold=clamp((c.r-c.b-.018)*5.2,0.0,1.0);
+ float shimmer=.75+.25*sin(q.x*8.0+q.y*13.0-t*.63);
+ c*=.93+.05*shimmer+.07*hit;
+ c+=GOLD*gold*(.022+.10*hit+.028*u_Drive.w+.036*abs(ripple));
+ return clamp(c,0.0,1.0);
 }
-void impulse(vec4 event,vec2 u,inout vec3 disp,inout vec3 light){
- if(event.z<=.001 || event.y>=1.17) return;
- float age=clamp(2.0+event.y*30.0,0.0,36.999),frame=150.0+38.0*floor(event.x+.5)+floor(age);
- disp+=mix(shapeAt(frame,u),shapeAt(frame+1.0,u),fract(age))*event.z;
- light+=mix(lightAt(frame,u),lightAt(frame+1.0,u),fract(age))*event.z;
+vec3 halo(vec2 p){
+ vec2 h=p+vec2(0.0,.019);
+ float r=length(h);if(r>.245)return vec3(0.0);
+ float a=atan(h.y,h.x),turn=fract(a/TAU+1.0);
+ float hit=clamp(u_Drive.x,0.0,1.0),band=spectrum(15.0*abs(sin(a*.5)));
+ float strength=max(hit,.65*band);
+ float n=turn*9.0,segment=floor(n),f=fract(n),gap=.047+.047*hash(segment+13.0);
+ float arc=smoothstep(gap,gap+.015,f)*(1.0-smoothstep(1.0-gap-.015,1.0-gap,f));
+ float n2=turn*13.0+.23,z=fract(n2),id=floor(n2);
+ float arc2=smoothstep(.14,.17,z)*(1.0-smoothstep(.79,.84,z))*step(.19,hash(id+32.0));
+ float rim=.169;
+ float ring=ink(r-rim,.00165)*arc;
+ float rim2=ink(r-(rim+.010),.00105)*arc2;
+ float aura=bell((r-rim)/.012)*(.045+.055*strength)*(.6+.4*arc);
+ float rays=turn*86.0;
+ float rs=floor(rays),rf=abs(fract(rays)-.5),seed=hash(rs+72.0);
+ float len=.008+.013*seed+.018*strength*(.4+.6*seed);
+ float spoke=(1.0-smoothstep(.06,.105,rf))*smoothstep(rim+.013,rim+.017,r)*(1.0-smoothstep(rim+.013+len-.004,rim+.013+len,r));
+ spoke*=step(.14,seed)*(.32+.62*strength+.17*seed);
+ float bead=0.0;
+ float dots=turn*9.0,dx=abs(fract(dots)-.5);
+ bead=(1.0-smoothstep(.011,.022,dx))*ink(r-(rim+.018),.0017)*(.35+.4*strength);
+ float light=ring*(.72+.24*strength)+rim2*(.35+.31*strength)+spoke+bead+aura;
+ return GOLD*light;
 }
-// Native mobile artwork: one continuous plate per display, no tiled or mirrored sections.
-vec3 silk(vec2 u,float rawBass){
- float zoom=clamp(u_BackgroundScale,1.0,1.4);
- vec2 s=(u-vec2(.5,.5))/zoom+vec2(.5,.5);
- float p=mod(g_Time,10.0)*15.0, f=floor(p), nf=mod(f+1.0,150.0);
- vec3 disp=mix(shapeAt(f,s),shapeAt(nf,s),fract(p))*u_Framing.w;
- vec3 light=mix(lightAt(f,s),lightAt(nf,s),fract(p))*u_Framing.w;
- impulse(u_Event0,s,disp,light);impulse(u_Event1,s,disp,light);impulse(u_Event2,s,disp,light);
- // Original simulation drives the new silk plate; gentle secondary waves make
- // the thin folds breathe and carry a bass ripple around the stationary head.
- float edge=smoothstep(.06,.37,abs(s.x-.5));
- float breathe=sin(s.y*11.0+s.x*5.0+g_Time*.81);
- float wave=sin(s.y*13.0-s.x*7.0-g_Time*2.15);
- float strength=max(u_Drive.x,.35*rawBass);
- vec2 graceful=vec2(.007*breathe+.009*strength*wave,.006*sin(s.x*8.0+s.y*5.0-g_Time*.65)+.009*strength*sin(s.y*12.0+g_Time*2.1));
- vec2 coord=clamp(s-disp.xy/vec2(1672.0,941.0)*.84+graceful*edge,vec2(.001,.001),vec2(.999,.999));
- vec3 c=texture(g_Texture1,coord*g_Texture1Resolution.zw/g_Texture1Resolution.xy).rgb;
- float gold=clamp((c.r-c.b-.025)*4.6,0.0,1.0);
- float detail=clamp(c.g*6.0,0.0,1.0);
- c=c*(1.04+light.x*.52+light.z*.24*gold+light.y*.009)+vec3(1.0,.79,.43)*gold*(.05*strength+.025*u_Drive.w);
- c+=vec3(.025,.022,.018)*detail*edge*(.4+.6*breathe)*strength;
- float vign=1.0-.16*smoothstep(.79,1.0,u.y);
- return max(c,vec3(0.0,0.0,0.0))*vign;
+vec4 relic(vec2 p){
+ // Completely stationary geometry. Only the already-painted gold reacts.
+ vec2 uv=(p-vec2(0.0,.014))/vec2(.260,.315)+.5;
+ if(any(lessThan(uv,vec2(0.0)))||any(greaterThan(uv,vec2(1.0))))return vec4(0.0);
+ vec4 c=texture(u_Relic,uv);
+ float gold=clamp((c.r-c.b-.12)*3.1,0.0,1.0);
+ float eyes=bell((uv.y-.322)/.095)*bell((uv.x-.35)/.37);
+ float light=gold*(.055*u_Drive.w+.09*u_Drive.x+.26*u_Drive.y*eyes);
+ c.rgb=clamp(c.rgb+GOLD*light,0.0,1.0);
+ return c;
 }
-
-vec3 raysAt(vec2 p){
- vec2 u=(p-vec2(437.0,100.0))/vec2(802.0,800.0);
- return texture(g_Texture6,clamp(u,0.0,1.0)*g_Texture6Resolution.zw/g_Texture6Resolution.xy).rgb;
-}
-float stereoBand(float n,float side){
- // Constant loop bounds and float arithmetic are portable to GLES.
- float y=0.0;float f=0.0;
- for(int i=0;i<16;i++){ y+=max(0.0,1.0-abs(n-f))*mix(g_AudioSpectrum16Left[i],g_AudioSpectrum16Right[i],side);f+=1.0; }
- return clamp(y*u_Framing.z,0.0,1.0);
-}
-vec3 crown(vec2 p,vec2 dir,float rad,float hit,float accent,float level){
- float theta=atan(abs(dir.x),-dir.y);
- float side=step(0.0,dir.x),band=stereoBand(min(14.99,theta*5.74),side);
- float local=min(1.38,.74*band+.47*hit+.24*accent+.09*level);
- float gap=rad-232.45,blend=1.0-smoothstep(2.28,2.75,theta);
- float stretch=1.0+blend*(.626+.84*local-1.0);
- float cap=110.0+10.0*pow(sin(theta),2.0),sampleR=rad;
- if(gap>0.0){float d=1.0+max(0.0,.99*stretch-.93)*pow(gap/cap,2.0);sampleR=232.45+gap*d/max(.18,stretch);}
- vec2 loc=vec2(837.484,496.815)+(dir/vec2(1.0,1.01823))*(sampleR/max(rad,.01));
- vec3 q=raysAt(loc);
- float vis=(1.0-smoothstep(cap-12.0,cap+3.0,gap))*smoothstep(149.0,157.0,p.y);
- float id=smoothstep(0.0,6.0,gap);
- vec3 ray=q*(.97+.03*smoothstep(.3,1.0,local))*(1.0-id*.15*(1.0-min(1.0,local)));
- float flare=smoothstep(5.0/255.0,84.0/255.0,q.r)*min(1.0,local*.69)*mix(.36,1.0,id);
- ray+=(vec3(1.0,1.0,247.0/255.0)-ray)*flare*vec3(.48,.433,.294);
- if(gap>0.0&&blend>.001){
-  float sector=theta*104.0/3.14159265,j=floor(sector),seed=fract((j+1.0)*.618034+side*.317);
-  float f=stereoBand(mod(j*3.0+floor(j*.22),15.0),side);
-  float drive=min(1.25,.79*f+.39*hit+.35*accent+.08*level);
-  float lateral=abs(fract(sector)-.48)*(rad*.030208);
-  float len=3.5+(17.0+62.0*seed*seed)*drive;
-  float w=(1.0-smoothstep(3.0,len,gap))*drive*blend*smoothstep(.1,2.0,gap);
-  float needle=(exp(-pow(lateral/(.57+.332*drive),2.0))+.075*exp(-pow(lateral/2.17,2.0)))*w;
-  ray+=max(vec3(0.0,0.0,0.0),vec3(1.0,215.0/255.0,140.0/255.0)-ray)*needle*.95;
+vec3 droplets(vec2 p){
+ float x=p.x,y=p.y-.19;
+ if(abs(x)>.083||y<-.012||y>.055)return vec3(0.0);
+ float hit=u_Drive.z,t=u_Time;
+ float rr=length(vec2(x,(y-.036)*2.7));
+ float ripple=0.0;
+ for(int i=0;i<3;i++){
+  float a=fract(t*.65+float(i)*.333);
+  float radius=.009+a*.063;
+  ripple+=ink(rr-radius,.0009)*(1.0-a)*(.14+.32*hit);
  }
- return clamp(ray*vis,0.0,1.0);
-}
-vec2 cardUV(vec2 p){return (p-vec2(437.0,100.0))/vec2(802.0,800.0);}
-vec3 fields(vec2 p){return texture(g_Texture5,clamp(cardUV(p),0.0,1.0)*g_Texture5Resolution.zw/g_Texture5Resolution.xy).rgb;}
-vec4 tearTile(float frame,vec2 u){
- vec2 tile=vec2(mod(frame,12.0),floor(frame/12.0));
- vec2 p=tile*vec2(256.0,288.0)+clamp(u,0.0,1.0)*vec2(255.0,287.0)+vec2(.5,.5);
- return texture(g_Texture8,p*g_Texture8Resolution.zw/vec2(3072.0,2880.0)/g_Texture8Resolution.xy);
-}
-float smSquare(float x){return x*x;}
-vec4 head(vec2 p,float hit,float eye,float accent){
- // Fixed marble placement: no red transformation, tremor, rotation or bass scaling.
- vec2 coord=p;
- vec3 prop=fields(coord);
- vec2 uv=cardUV(coord);
- vec4 m=texture(g_Texture4,clamp(uv,0.0,1.0)*g_Texture4Resolution.zw/g_Texture4Resolution.xy);
- if(m.a<=.001 || uv.x<0.0 || uv.y<0.0 || uv.x>1.0 || uv.y>1.0)return vec4(0.0,0.0,0.0,0.0);
- float glint=min(1.6,.70*eye+.30*hit),narrow=pow(max(0.0,prop.g),1.0/.324);
- float dark=(1.0-min(1.0,glint))*(.057*narrow+.157*prop.g);
- vec3 face=m.rgb*(1.0-vec3(.65,1.16,1.77)*dark);
- float shine=(41.0*narrow+23.0*prop.g)*glint/255.0;
- face+=vec3(1.0,.69,.29)*shine;
- float metal=smoothstep(447.0,469.0,coord.y)*prop.b*min(1.0,.70*accent+.30*hit);
- face+=vec3(.98,.77,.34)*(17.5/255.0)*metal;
- vec2 tearUV=(coord-vec2(723.0,409.0))*1.05/vec2(256.0,288.0);
- if(tearUV.x>=0.0&&tearUV.x<=1.0&&tearUV.y>=0.0&&tearUV.y<=1.0){
-  float tframe=mod(g_Time,12.0)*10.0,tf=floor(tframe);
-  vec4 liquid=mix(tearTile(tf,tearUV),tearTile(mod(tf+1.0,120.0),tearUV),fract(tframe));
-  face=mix(face,liquid.rgb,liquid.a*m.a);
+ float falling=0.0;
+ for(int i=0;i<2;i++){
+  float a=fract(t*.7+float(i)*.5), xx=(float(i)-.5)*.012;
+  falling+=bell((x-xx)/.0014)*bell((y-(-.009+a*.038))/.003)*(.35+.45*hit);
  }
- return vec4(clamp(face,0.0,1.0),m.a);
-}
-vec3 water(vec2 p,float hit,float tide){
- float z=(p.y-816.0)/36.0,drop=clamp(-z,0.0,1.0),swell=.74*tide+.26*hit;
- float travel=(.31+1.53*swell)*smoothstep(-.09,.35,z)*(1.0-smoothstep(.74,1.12,z));
- float wave=sin(z*21.0-4.0*g_Time)+.55*sin(49.0*z-7.0*g_Time),refr=sin(z*17.0-5.0*g_Time+.047*p.x);
- float u=p.x-(p.x-838.0)*(.022*swell+.020*drop*hit)-travel*(wave*1.45+refr);
- float v=p.y+(swell*1.95+.55*hit)*drop-travel*refr*.362;
- vec2 pos=cardUV(vec2(u,v));
- return texture(g_Texture7,clamp(pos,0.0,1.0)*g_Texture7Resolution.zw/g_Texture7Resolution.xy).rgb*(1.0+.145*swell+.121*travel*refr);
+ return GOLD*(ripple+falling);
 }
 void main(){
- vec2 u=clamp(v_TexCoord*g_Texture0Resolution.xy/max(g_Texture0Resolution.zw,vec2(1.0,1.0)),0.0,1.0);
- float low=0.0,mid=0.0,all=0.0;
- float fi=0.0;
- for(int i=0;i<16;i++){float x=clamp(max(g_AudioSpectrum16Left[i],g_AudioSpectrum16Right[i])*u_Framing.z,0.0,1.0);low=max(low,x*(1.0-step(3.0,fi)));mid+=x*step(3.0,fi)*(1.0-step(10.0,fi))/7.0;all=max(all,x);fi+=1.0;}
- float hit=max(u_Drive.x,.35*low),eye=max(u_Drive.y,.68*mid+.25*low),tide=max(u_Drive.z,.38*low),accent=max(u_Drive.w,.28*all);
- vec3 bg=silk(u,low);
- vec2 p=(u*u_Layout.xy-u_Layout.zw)/u_Framing.x+vec2(837.484,496.815);
- vec2 dir=(p-vec2(837.484,496.815))*vec2(1.0,1.01823);float rad=length(dir);
- if(rad>225.0 && rad<360.0){vec3 r=crown(p,dir,rad,hit,accent,all);bg=bg+r*(1.0-bg);}
- if(rad<318.0 && p.y>192.0 && p.y<787.0){vec4 h=head(p,hit,eye,accent);bg=mix(bg,h.rgb,h.a);}
- if(p.x>636.0 && p.x<1039.0 && p.y>758.0 && p.y<863.0){vec3 w=clamp(water(p,hit,tide),0.0,1.0);bg=bg+w*(1.0-bg);}
+ vec2 uv=v_TexCoord;
+ vec3 bg=veil(uv);
+ vec2 p=(uv-vec2(.5,u_CenterY))*vec2(1.0,1.0/u_Aspect)/u_RelicScale;
+ vec3 h=halo(p);bg=bg+h*(1.0-bg);
+ vec4 m=relic(p);bg=mix(bg,m.rgb,m.a);
+ vec3 drops=droplets(p);bg=bg+drops*(1.0-bg);
  fragColor=vec4(clamp(bg,0.0,1.0),1.0);
 }
