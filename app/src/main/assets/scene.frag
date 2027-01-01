@@ -27,6 +27,7 @@ uniform float g_Time;
 uniform float g_AudioSpectrum16Left[16];
 uniform float g_AudioSpectrum16Right[16];
 uniform vec4 u_Layout; // {"material":"layout","label":"Canvas width height and halo center","default":"1080 2400 540 1104"}
+uniform float u_BackgroundScale;
 uniform vec4 u_Framing; // {"material":"framing","label":"Art scale / silk panel span / sensitivity / ambient motion","default":"1.44 0.14 1 1"}
 uniform vec4 u_Drive; // {"material":"drive","label":"Live envelope","default":"0 0 0 0"}
 uniform vec4 u_Event0; // {"material":"event0","label":"Impulse 1","default":"0 0 0 0"}
@@ -50,13 +51,7 @@ void impulse(vec4 event,vec2 u,inout vec3 disp,inout vec3 light){
  disp+=mix(shapeAt(frame,u),shapeAt(frame+1.0,u),fract(age))*event.z;
  light+=mix(lightAt(frame,u),lightAt(frame+1.0,u),fract(age))*event.z;
 }
-vec3 silk(vec2 u,float rawBass){
- // Reframe the source's two fields of struggling souls without stretching the heads.
- float left=step(u.x,.5);
- float span=u_Framing.y;
- float lx=.07+u.x*2.0*span;
- float rx=.93-(1.0-u.x)*2.0*span;
- vec2 s=vec2(mix(rx,lx,left),u.y);
+vec3 silkSample(vec2 s,float rawBass){
  float p=mod(g_Time,10.0)*15.0, f=floor(p), nf=mod(f+1.0,150.0);
  vec3 disp=mix(shapeAt(f,s),shapeAt(nf,s),fract(p))*u_Framing.w;
  vec3 light=mix(lightAt(f,s),lightAt(nf,s),fract(p))*u_Framing.w;
@@ -71,9 +66,27 @@ vec3 silk(vec2 u,float rawBass){
  vec3 c=texture(g_Texture1,coord*g_Texture1Resolution.zw/g_Texture1Resolution.xy).rgb;
  float m=clamp((c.r-c.b-7.0/255.0)*4.845,0.0,1.0),grain=clamp((c.g-2.0/255.0)*10.455,0.0,1.0);
  c=c*(1.0+light.x+light.z*m+light.y*.014)+vec3(1.0,.878,.736)*(light.y*grain/255.0);
+ return max(c,vec3(0.0,0.0,0.0));
+}
+vec3 silk(vec2 u,float rawBass){
+ float left=step(u.x,.5);
+ float zoom=clamp(u_BackgroundScale,.40,1.0);
+ float span=min(.425,u_Framing.y/zoom);
+ float lx=.07+u.x*2.0*span;
+ float rx=.93-(1.0-u.x)*2.0*span;
+ float x=mix(rx,lx,left);
+ // Repeat the original fabric in its natural direction, with softened joins
+ // outside the main focal area. Different offsets stagger the condemned souls.
+ float yy=(u.y-.5)/zoom+.5+(1.0-zoom)*mix(.33,-.27,left);
+ float q=mod(yy+.075,1.0)-.075;
+ vec3 c=silkSample(vec2(x,clamp(q,0.0,1.0)),rawBass);
+ if(q<.075 && zoom<.999){
+  vec3 previous=silkSample(vec2(x,clamp(q+1.0,0.0,1.0)),rawBass);
+  c=mix(previous,c,smoothstep(-.075,.075,q));
+ }else if(zoom>=.999)c=silkSample(vec2(x,u.y),rawBass);
  float seam=smoothstep(.005,.15,abs(u.x-.5));
  float vign=mix(.48,1.0,smoothstep(0.0,.22,u.y))*(1.0-.39*smoothstep(.75,1.0,u.y));
- return max(c,vec3(0.0,0.0,0.0))*seam*vign;
+ return c*seam*vign;
 }
 vec3 raysAt(vec2 p){
  vec2 u=(p-vec2(437.0,100.0))/vec2(802.0,800.0);
@@ -121,20 +134,10 @@ vec4 tearTile(float frame,vec2 u){
 }
 float smSquare(float x){return x*x;}
 vec4 head(vec2 p,float hit,float eye,float accent){
- float t=(mod(g_Time,29.0)-8.0)/3.05;
- float red=smoothstep(0.0,.155,t)*(1.0-smoothstep(.77,1.0,t));
- float tug=exp(-smSquare((t-.265)/.104))+.73*exp(-smSquare((t-.52)/.066))+1.09*exp(-smSquare((t-.716)/.11));
- float shake=red*(.18+.82*tug);
- vec2 strain=vec2(red*tug*3.3+shake*(3.8*sin(104.0*t)+2.4*sin(157.0*t)),-red*tug*14.0+shake*(3.1*sin(93.0*t)+1.8*sin(139.0*t)));
- float a=red*.056*sin(15.0*t)+shake*.021*sin(84.0*t);
- vec2 q=p-strain-vec2(840.2,600.0);
- float c=cos(a),sn=sin(a);
- vec2 posed=vec2(q.x*c+q.y*sn,-q.x*sn+q.y*c)+vec2(840.2,600.0);
- vec2 offset=posed-vec2(840.2,503.0);float d=.057*hit;
- vec3 prop=fields(posed-offset*(.79*d));
- float relief=.65+prop.r*(255.0/575.0);
- vec2 coord=posed-offset*(relief*d)-(prop.r-.42)*strain*.58;
- prop=fields(coord);vec2 uv=cardUV(coord);
+ // Fixed marble placement: no red transformation, tremor, rotation or bass scaling.
+ vec2 coord=p;
+ vec3 prop=fields(coord);
+ vec2 uv=cardUV(coord);
  vec4 m=texture(g_Texture4,clamp(uv,0.0,1.0)*g_Texture4Resolution.zw/g_Texture4Resolution.xy);
  if(m.a<=.001 || uv.x<0.0 || uv.y<0.0 || uv.x>1.0 || uv.y>1.0)return vec4(0.0,0.0,0.0,0.0);
  float glint=min(1.6,.70*eye+.30*hit),narrow=pow(max(0.0,prop.g),1.0/.324);
@@ -150,9 +153,7 @@ vec4 head(vec2 p,float hit,float eye,float accent){
   vec4 liquid=mix(tearTile(tf,tearUV),tearTile(mod(tf+1.0,120.0),tearUV),fract(tframe));
   face=mix(face,liquid.rgb,liquid.a*m.a);
  }
- float v=prop.g,h=smoothstep(.85,.99,m.r)*smoothstep(.32,.86,v),hot=h*smoothstep(.64,.98,m.g);
- vec3 scarlet=vec3(min(1.0,m.r+.41*v+.18*h),m.g*mix(.57,.055,h)+.46*hot*hot,m.b*mix(.55,.09,h)+.24*hot*hot);
- return vec4(clamp(mix(face,scarlet,red*min(1.0,v*.95+h)),0.0,1.0),m.a);
+ return vec4(clamp(face,0.0,1.0),m.a);
 }
 vec3 water(vec2 p,float hit,float tide){
  float z=(p.y-816.0)/36.0,drop=clamp(-z,0.0,1.0),swell=.74*tide+.26*hit;

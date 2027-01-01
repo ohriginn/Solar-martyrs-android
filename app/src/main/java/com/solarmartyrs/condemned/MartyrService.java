@@ -31,7 +31,7 @@ public class MartyrService extends WallpaperService {
  }
  private class Renderer {
   EGLDisplay display=EGL14.EGL_NO_DISPLAY; EGLContext context=EGL14.EGL_NO_CONTEXT; EGLSurface surface=EGL14.EGL_NO_SURFACE;
-  int prog,vao,vbo,width,height; int[] textures=new int[9]; long start,last;
+  int prog,vao,vbo,width,height; boolean cover; int[] textures=new int[9]; long start,last;
   final HashMap<String,Integer> uniforms=new HashMap<>(); final AudioDrive audio=new AudioDrive(MartyrService.this);
   String vertex="#version 300 es\nlayout(location=0) in vec2 p;out vec2 v_TexCoord;void main(){gl_Position=vec4(p,0.0,1.0);v_TexCoord=vec2((p.x+1.0)*0.5,(1.0-p.y)*0.5);}";
   String read(String name)throws IOException{try(InputStream stream=getAssets().open(name)){ByteArrayOutputStream b=new ByteArrayOutputStream();byte[] buf=new byte[8192];int n;while((n=stream.read(buf))!=-1)b.write(buf,0,n);return b.toString("UTF-8");}}
@@ -59,12 +59,14 @@ public class MartyrService extends WallpaperService {
     else{BitmapFactory.Options opt=new BitmapFactory.Options();opt.inScaled=false;opt.inPremultiplied=false;opt.inPreferredConfig=Bitmap.Config.ARGB_8888;Bitmap bmp;try(InputStream s=getAssets().open(names[i])){bmp=BitmapFactory.decodeStream(s,null,opt);}if(bmp==null)throw new IOException(names[i]);tw=bmp.getWidth();th=bmp.getHeight();GLUtils.texImage2D(GL_TEXTURE_2D,0,bmp,0);bmp.recycle();}
     glUniform1i(loc("g_Texture"+i),i);v4("g_Texture"+i+"Resolution",tw,th,tw,th);
    }
-   v4("g_Texture0Resolution",width,height,width,height);float aspect=(float)width/height;boolean fold=aspect<.64f;float cw=fold?1080:1600,ch=cw/aspect;
+   v4("g_Texture0Resolution",width,height,width,height);float aspect=(float)width/height;boolean fold=aspect<.64f;cover=fold;float cw=fold?1080:1600,ch=cw/aspect;
    v4("u_Layout",cw,ch,cw*.5f,ch*(fold?.46f:.439f));v4("u_Framing",fold?1.4f:2.08f,fold?.145f:.25f,1,1);
    glViewport(0,0,width,height);start=last=SystemClock.elapsedRealtime();
   }
   void draw(){if(surface==EGL14.EGL_NO_SURFACE)return;long now=SystemClock.elapsedRealtime();float dt=Math.max(.001f,Math.min(.1f,(now-last)*.001f));last=now;audio.step(dt);
-   glUseProgram(prog);glBindVertexArray(vao);glUniform1f(loc("g_Time"),(now-start)*.001f);
+   glUseProgram(prog);glBindVertexArray(vao);
+   float zoom=getSharedPreferences("wallpaper",MODE_PRIVATE).getFloat(cover?"coverZoom":"unfoldedZoom",cover?.55f:.67f);
+   glUniform1f(loc("u_BackgroundScale"),Math.max(.40f,Math.min(1f,zoom)));glUniform1f(loc("g_Time"),(now-start)*.001f);
    v4("u_Drive",audio.hit,audio.eye,audio.tide,audio.accent);
    for(int i=0;i<3;i++){AudioDrive.Event e=audio.events[i];v4("u_Event"+i,e==null?0:e.shape,e==null?2:e.age,e==null?0:e.gain,0);}
    glUniform1fv(loc("g_AudioSpectrum16Left[0]"),16,audio.shaderBands,0);glUniform1fv(loc("g_AudioSpectrum16Right[0]"),16,audio.shaderBands,0);
