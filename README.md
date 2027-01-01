@@ -1,3 +1,2 @@
-# Solar Martyrs — Condemned
-
-Standalone Android live wallpaper, Center Fold edition. Original artwork, native GLES renderer, local audio visualization, automatic cover/unfolded layout. Beta; device compatibility requires testing.
+# Solar Martyrs — Condemned / Android Center Fold
+Native wallpaper service. Original center portrait and original 340-frame cloth simulation with five bass impulses. Real-time GLES 3 shader, 64-band local output mix FFT. Android Visualizer reports the device mix rather than discrete stereo; both halo sides receive the same measured bands. No network permission, no audio recording storage. Android permissions and OEM audio routing may limit audio availability. Automatically reframes based on wallpaper surface aspect ratio. Tested desktop GLES reference; APK and Fold still require device validation. Debug-signed beta builds may need uninstalling before upgrading because temporary signing keys differ. 

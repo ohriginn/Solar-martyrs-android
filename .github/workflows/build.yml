@@ -1,0 +1,33 @@
+name: Build Android APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug-signed installable APK
+        run: gradle :app:assembleDebug --no-daemon
+      - name: Prepare download
+        run: cp app/build/outputs/apk/debug/app-debug.apk Solar-Martyrs-Condemned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Solar-Martyrs-Condemned
+          path: Solar-Martyrs-Condemned.apk
+      - name: Publish beta download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="beta-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" Solar-Martyrs-Condemned.apk --title "Solar Martyrs Condemned beta ${GITHUB_RUN_NUMBER}" --notes "Standalone Android live wallpaper. Debug-signed beta; device compatibility and audio capture not yet physically tested." --prerelease
