@@ -3,114 +3,94 @@ precision highp float;
 precision highp int;
 in vec2 v_TexCoord;
 out vec4 fragColor;
-uniform sampler2D u_Veil;
-uniform sampler2D u_Relic;
-uniform float u_Time;
-uniform float u_Aspect;
-uniform float u_CenterY;
-uniform float u_RelicScale;
-uniform float u_BackgroundZoom;
-uniform vec4 u_Drive;
-uniform vec4 u_Event0;
-uniform vec4 u_Event1;
-uniform vec4 u_Event2;
+uniform sampler2D u_Scene;
+uniform float u_Time,u_Aspect,u_ArtAspect,u_Motion,u_Intensity,u_Cover;
+uniform vec4 u_Drive,u_Event0,u_Event1,u_Event2;
 uniform float u_Bands[16];
 const float TAU=6.28318530718;
-const vec3 GOLD=vec3(1.0,.75,.35);
-float hash(float n){return fract(sin(n*127.1+27.43)*43758.5453);}
+const vec3 GOLD=vec3(1.0,.68,.20);
 float bell(float x){return exp(-x*x);}
-float ink(float d,float w){return 1.0-smoothstep(w*.65,w*1.65,abs(d));}
-float spectrum(float n){
+float spectrum(float v){
  float b=0.0;
- for(int i=0;i<16;i++) b+=max(0.0,1.0-abs(float(i)-n))*u_Bands[i];
+ for(int i=0;i<16;i++) b+=max(0.0,1.0-abs(float(i)-v))*u_Bands[i];
  return clamp(b,0.0,1.0);
 }
-float pulse(float dist,vec4 e){
+float impulse(float distance,vec4 e){
  if(e.z<.001||e.y>1.16)return 0.0;
- float front=dist-.14-e.y*.65;
- return e.z*bell(front/.115)*sin(front*34.0+e.x*.77)*exp(-e.y*1.2);
+ float front=distance-.18-e.y*.72;
+ return e.z*bell(front/.15)*sin(front*26.0)*exp(-e.y*1.6);
 }
-vec3 veil(vec2 uv){
- vec2 q=(uv-.5)/u_BackgroundZoom+.5;
- vec2 rel=(uv-vec2(.5,u_CenterY))*vec2(1.0,1.0/u_Aspect);
- float d=length(rel),t=u_Time;
- float hit=clamp(u_Drive.x,0.0,1.0);
- float ripple=pulse(d,u_Event0)+pulse(d,u_Event1)+pulse(d,u_Event2);
- vec2 dir=rel/max(d,.02);
- // Fresh analytic cloth deformation: slow layered currents, local ripples and
- // transient displacement. No old cloth frames, meshes or motion atlases.
- vec2 current=vec2(.008*sin(q.y*9.3+q.x*3.2+t*.63)+.004*sin(q.y*21.0-t*.43),
-                   .005*sin(q.x*8.0-q.y*6.0+t*.48)+.003*sin(q.x*19.0+q.y*9.0-t*.39));
- vec2 reaction=dir*vec2(.018,.018*u_Aspect)*ripple;
- reaction+=vec2(.007*sin(q.y*15.0+q.x*8.0-t*2.2),.004*cos(q.x*12.0-q.y*9.0+t*2.0))*hit;
- vec2 s=clamp(q+current+reaction,vec2(.001),vec2(.999));
- vec3 c=texture(u_Veil,s).rgb;
- float gold=clamp((c.r-c.b-.018)*5.2,0.0,1.0);
- float shimmer=.75+.25*sin(q.x*8.0+q.y*13.0-t*.63);
- c*=.93+.05*shimmer+.07*hit;
- c+=GOLD*gold*(.022+.10*hit+.028*u_Drive.w+.036*abs(ripple));
- return clamp(c,0.0,1.0);
-}
-vec3 halo(vec2 p){
- vec2 h=p+vec2(0.0,.019);
- float r=length(h);if(r>.245)return vec3(0.0);
- float a=atan(h.y,h.x),turn=fract(a/TAU+1.0);
- float hit=clamp(u_Drive.x,0.0,1.0),band=spectrum(15.0*abs(sin(a*.5)));
- float strength=max(hit,.65*band);
- float n=turn*9.0,segment=floor(n),f=fract(n),gap=.047+.047*hash(segment+13.0);
- float arc=smoothstep(gap,gap+.015,f)*(1.0-smoothstep(1.0-gap-.015,1.0-gap,f));
- float n2=turn*13.0+.23,z=fract(n2),id=floor(n2);
- float arc2=smoothstep(.14,.17,z)*(1.0-smoothstep(.79,.84,z))*step(.19,hash(id+32.0));
- float rim=.169;
- float ring=ink(r-rim,.00165)*arc;
- float rim2=ink(r-(rim+.010),.00105)*arc2;
- float aura=bell((r-rim)/.012)*(.045+.055*strength)*(.6+.4*arc);
- float rays=turn*86.0;
- float rs=floor(rays),rf=abs(fract(rays)-.5),seed=hash(rs+72.0);
- float len=.008+.013*seed+.018*strength*(.4+.6*seed);
- float spoke=(1.0-smoothstep(.06,.105,rf))*smoothstep(rim+.013,rim+.017,r)*(1.0-smoothstep(rim+.013+len-.004,rim+.013+len,r));
- spoke*=step(.14,seed)*(.32+.62*strength+.17*seed);
- float bead=0.0;
- float dots=turn*9.0,dx=abs(fract(dots)-.5);
- bead=(1.0-smoothstep(.011,.022,dx))*ink(r-(rim+.018),.0017)*(.35+.4*strength);
- float light=ring*(.72+.24*strength)+rim2*(.35+.31*strength)+spoke+bead+aura;
- return GOLD*light;
-}
-vec4 relic(vec2 p){
- // Completely stationary geometry. Only the already-painted gold reacts.
- vec2 uv=(p-vec2(0.0,.014))/vec2(.260,.315)+.5;
- if(any(lessThan(uv,vec2(0.0)))||any(greaterThan(uv,vec2(1.0))))return vec4(0.0);
- vec4 c=texture(u_Relic,uv);
- float gold=clamp((c.r-c.b-.12)*3.1,0.0,1.0);
- float eyes=bell((uv.y-.322)/.095)*bell((uv.x-.35)/.37);
- float light=gold*(.055*u_Drive.w+.09*u_Drive.x+.26*u_Drive.y*eyes);
- c.rgb=clamp(c.rgb+GOLD*light,0.0,1.0);
- return c;
-}
-vec3 droplets(vec2 p){
- float x=p.x,y=p.y-.19;
- if(abs(x)>.083||y<-.012||y>.055)return vec3(0.0);
- float hit=u_Drive.z,t=u_Time;
- float rr=length(vec2(x,(y-.036)*2.7));
- float ripple=0.0;
- for(int i=0;i<3;i++){
-  float a=fract(t*.65+float(i)*.333);
-  float radius=.009+a*.063;
-  ripple+=ink(rr-radius,.0009)*(1.0-a)*(.14+.32*hit);
- }
- float falling=0.0;
- for(int i=0;i<2;i++){
-  float a=fract(t*.7+float(i)*.5), xx=(float(i)-.5)*.012;
-  falling+=bell((x-xx)/.0014)*bell((y-(-.009+a*.038))/.003)*(.35+.45*hit);
- }
- return GOLD*(ripple+falling);
+// A local pressure field moves the satin over each trapped soul, without
+// moving a whole head sprite or shaking the foreground.
+void soul(vec2 q,vec2 pos,vec2 size,float phase,float speed,inout vec2 flow,inout float shade){
+ vec2 p=(q-pos)/size;
+ float w=exp(-dot(p,p)*1.25);
+ float cycle=.5+.5*sin(u_Time*speed+phase);
+ float pressure=smoothstep(.18,.92,cycle)*2.0-1.0;
+ flow-=w*(q-pos)*(.105*pressure);
+ flow+=w*vec2(.0035*sin(u_Time*speed+phase+.8),.004*cos(u_Time*speed+phase));
+ float jaw=exp(-dot((p-vec2(.0,.38))*vec2(1.7,2.5),(p-vec2(.0,.38))*vec2(1.7,2.5)));
+ flow.y-=jaw*.0035*sin(u_Time*speed+phase+.6);
+ shade+=w*.16*pressure;
 }
 void main(){
  vec2 uv=v_TexCoord;
- vec3 bg=veil(uv);
- vec2 p=(uv-vec2(.5,u_CenterY))*vec2(1.0,1.0/u_Aspect)/u_RelicScale;
- vec3 h=halo(p);bg=bg+h*(1.0-bg);
- vec4 m=relic(p);bg=mix(bg,m.rgb,m.a);
- vec3 drops=droplets(p);bg=bg+drops*(1.0-bg);
- fragColor=vec4(clamp(bg,0.0,1.0),1.0);
+ // Crop just enough to preserve the artwork's aspect, never stretch faces.
+ vec2 ratio=vec2(min(1.0,u_Aspect/u_ArtAspect),min(1.0,u_ArtAspect/u_Aspect));
+ vec2 q=(uv-.5)*ratio+.5;
+ bool cover=u_Cover>.5;
+ vec2 origin=vec2(.5,cover?.321:.318);
+ vec2 rel=(q-origin)*vec2(1.0,1.0/u_ArtAspect);
+ float dist=length(rel);
+ float haloRadius=cover?.226:.208;
+ float protect=1.0-smoothstep(haloRadius*1.10,haloRadius*1.32,dist);
+ float splashY=cover?.430:.488;
+ protect=max(protect,exp(-pow((q.x-.5)/.105,2.0)-pow((q.y-splashY)/.022,2.0)));
+ float inv=1.0-protect;
+ float t=u_Time;
+ float hit=clamp(u_Drive.x*u_Intensity,0.0,1.5);
+ float ripple=impulse(dist,u_Event0)+impulse(dist,u_Event1)+impulse(dist,u_Event2);
+ float cloth=u_Motion;
+ vec2 flow=vec2(.0055*sin(q.y*13.0+q.x*5.0+t*.66)+.0025*sin(q.y*23.0-t*.42),
+                .0060*sin(q.x*8.0-q.y*12.0+t*.49)+.002*sin(q.x*17.0+q.y*9.0-t*.37));
+ float shade=.035*sin(q.y*16.0+q.x*7.0+t*.64);
+ if(cover){
+  soul(q,vec2(.20,.111),vec2(.13,.076),.4,.71,flow,shade);
+  soul(q,vec2(.85,.157),vec2(.13,.074),2.7,.83,flow,shade);
+  soul(q,vec2(.12,.477),vec2(.14,.071),4.9,.64,flow,shade);
+  soul(q,vec2(.79,.565),vec2(.15,.086),1.3,.93,flow,shade);
+  soul(q,vec2(.73,.795),vec2(.10,.058),3.8,.53,flow,shade);
+ }else{
+  soul(q,vec2(.18,.117),vec2(.115,.105),.6,.71,flow,shade);
+  soul(q,vec2(.87,.182),vec2(.12,.115),2.7,.83,flow,shade);
+  soul(q,vec2(.115,.455),vec2(.13,.109),4.6,.64,flow,shade);
+  soul(q,vec2(.83,.527),vec2(.12,.115),1.3,.93,flow,shade);
+  soul(q,vec2(.65,.768),vec2(.10,.078),3.8,.53,flow,shade);
+ }
+ vec2 outward=rel/max(dist,.02)*vec2(1.0,u_ArtAspect);
+ flow+=outward*ripple*.006*u_Intensity;
+ vec2 s=clamp(q+flow*inv*cloth,vec2(.001),vec2(.999));
+ vec3 c=texture(u_Scene,s).rgb;
+ c*=1.0+shade*inv*cloth;
+ float gold=smoothstep(.065,.30,c.r-c.b)*smoothstep(.022,.14,c.g-c.b)*smoothstep(.15,.65,c.r);
+ float angle=atan(rel.y,rel.x);
+ float band=spectrum(15.0*abs(sin(angle*.5)));
+ float halo=bell((dist-haloRadius*.76)/(haloRadius*.38))*protect;
+ float eyeY=cover?.299:.28;
+ float eyes=bell((q.y-eyeY)/(cover?.011:.015))*(bell((q.x-.46)/.023)+bell((q.x-.54)/.023));
+ float goldLight=gold*(.08*hit+.31*hit*halo+.14*band*halo*u_Intensity+.19*eyes*u_Drive.y*u_Intensity+.14*inv*u_Drive.w*u_Intensity);
+ c+=GOLD*goldLight;
+ // Small liquid highlights stay confined to the painted splash.
+ vec2 sp=(q-vec2(.5,splashY))*vec2(1.0,2.7/u_ArtAspect);
+ float rad=length(sp);
+ float rippleLight=0.0;
+ for(int i=0;i<3;i++){
+  float age=fract(t*.49+float(i)/3.0);
+  rippleLight+=bell((rad-(.009+age*.048))/.0012)*(1.0-age);
+ }
+ float pool=bell(sp.y/.045)*bell(sp.x/.075);
+ float dropY=splashY-.020+fract(t*.72)*.019;
+ float droplet=bell((q.x-.5)/.0015)*bell((q.y-dropY)/.0024);
+ c+=GOLD*(pool*rippleLight*(.018+.11*u_Drive.z*u_Intensity)+droplet*(.08+.12*hit));
+ fragColor=vec4(clamp(c,0.0,1.0),1.0);
 }
