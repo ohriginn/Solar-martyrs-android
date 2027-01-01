@@ -39,7 +39,7 @@ public class MartyrService extends WallpaperService {
   int loc(String name){Integer u=uniforms.get(name);if(u==null){u=glGetUniformLocation(prog,name);uniforms.put(name,u);}return u;}
   void v4(String name,float a,float b,float c,float d){glUniform4f(loc(name),a,b,c,d);}
   void init(SurfaceHolder holder,int width,int height)throws IOException{
-   this.width=width;this.height=height;
+   this.width=width;this.height=height;cover=(float)width/height<.64f;
    display=EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);int[] versions=new int[2];if(!EGL14.eglInitialize(display,versions,0,versions,1))throw new IllegalStateException("EGL initialize");
    int[] attrib={EGL14.EGL_RENDERABLE_TYPE,0x40,EGL14.EGL_SURFACE_TYPE,EGL14.EGL_WINDOW_BIT,EGL14.EGL_RED_SIZE,8,EGL14.EGL_GREEN_SIZE,8,EGL14.EGL_BLUE_SIZE,8,EGL14.EGL_ALPHA_SIZE,8,EGL14.EGL_NONE};
    EGLConfig[] configs=new EGLConfig[1];int[] n=new int[1];if(!EGL14.eglChooseConfig(display,attrib,0,configs,0,1,n,0)||n[0]==0)throw new IllegalStateException("No GLES3 config");
@@ -50,7 +50,7 @@ public class MartyrService extends WallpaperService {
    int a=compile(GL_VERTEX_SHADER,vertex),b=compile(GL_FRAGMENT_SHADER,read("scene.frag"));prog=glCreateProgram();glAttachShader(prog,a);glAttachShader(prog,b);glLinkProgram(prog);glGetProgramiv(prog,GL_LINK_STATUS,n,0);if(n[0]==0)throw new IllegalStateException(glGetProgramInfoLog(prog));glDeleteShader(a);glDeleteShader(b);glUseProgram(prog);
    glGenVertexArrays(1,n,0);vao=n[0];glBindVertexArray(vao);glGenBuffers(1,n,0);vbo=n[0];glBindBuffer(GL_ARRAY_BUFFER,vbo);
    FloatBuffer data=ByteBuffer.allocateDirect(32).order(ByteOrder.nativeOrder()).asFloatBuffer();data.put(new float[]{-1,-1,1,-1,-1,1,1,1}).position(0);glBufferData(GL_ARRAY_BUFFER,32,data,GL_STATIC_DRAW);glEnableVertexAttribArray(0);glVertexAttribPointer(0,2,GL_FLOAT,false,0,0);
-   String[] names={null,"fabric.png","motion-shape.png","motion-light.png","marble-center.png","fields-center.png","rays.png","pool.png","tear-atlas.png"};
+   String[] names={null,cover?"fabric-cover.png":"fabric-unfolded.png","motion-shape.png","motion-light.png","marble-center.png","fields-center.png","rays.png","pool.png","tear-atlas.png"};
    glGenTextures(9,textures,0);
    for(int i=0;i<9;i++){glActiveTexture(GL_TEXTURE0+i);glBindTexture(GL_TEXTURE_2D,textures[i]);
     glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
@@ -65,8 +65,8 @@ public class MartyrService extends WallpaperService {
   }
   void draw(){if(surface==EGL14.EGL_NO_SURFACE)return;long now=SystemClock.elapsedRealtime();float dt=Math.max(.001f,Math.min(.1f,(now-last)*.001f));last=now;audio.step(dt);
    glUseProgram(prog);glBindVertexArray(vao);
-   float zoom=getSharedPreferences("wallpaper",MODE_PRIVATE).getFloat(cover?"coverZoom":"unfoldedZoom",cover?.55f:.67f);
-   glUniform1f(loc("u_BackgroundScale"),Math.max(.40f,Math.min(1f,zoom)));glUniform1f(loc("g_Time"),(now-start)*.001f);
+   float zoom=getSharedPreferences("wallpaper",MODE_PRIVATE).getFloat(cover?"coverZoomV3":"unfoldedZoomV3",1f);
+   glUniform1f(loc("u_BackgroundScale"),Math.max(1f,Math.min(1.4f,zoom)));glUniform1f(loc("g_Time"),(now-start)*.001f);
    v4("u_Drive",audio.hit,audio.eye,audio.tide,audio.accent);
    for(int i=0;i<3;i++){AudioDrive.Event e=audio.events[i];v4("u_Event"+i,e==null?0:e.shape,e==null?2:e.age,e==null?0:e.gain,0);}
    glUniform1fv(loc("g_AudioSpectrum16Left[0]"),16,audio.shaderBands,0);glUniform1fv(loc("g_AudioSpectrum16Right[0]"),16,audio.shaderBands,0);

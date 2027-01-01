@@ -51,43 +51,31 @@ void impulse(vec4 event,vec2 u,inout vec3 disp,inout vec3 light){
  disp+=mix(shapeAt(frame,u),shapeAt(frame+1.0,u),fract(age))*event.z;
  light+=mix(lightAt(frame,u),lightAt(frame+1.0,u),fract(age))*event.z;
 }
-vec3 silkSample(vec2 s,float rawBass){
+// Native mobile artwork: one continuous plate per display, no tiled or mirrored sections.
+vec3 silk(vec2 u,float rawBass){
+ float zoom=clamp(u_BackgroundScale,1.0,1.4);
+ vec2 s=(u-vec2(.5,.5))/zoom+vec2(.5,.5);
  float p=mod(g_Time,10.0)*15.0, f=floor(p), nf=mod(f+1.0,150.0);
  vec3 disp=mix(shapeAt(f,s),shapeAt(nf,s),fract(p))*u_Framing.w;
  vec3 light=mix(lightAt(f,s),lightAt(nf,s),fract(p))*u_Framing.w;
  impulse(u_Event0,s,disp,light);impulse(u_Event1,s,disp,light);impulse(u_Event2,s,disp,light);
- // Responsive fallback if the native scripting bridge is unavailable.
- if(u_Drive.x<.001 && rawBass>.02){
-  float a=150.0+floor(mod(g_Time*26.0,36.0));
-  float force=.42*rawBass;
-  disp+=shapeAt(a,s)*force;light+=lightAt(a,s)*force;
- }
- vec2 coord=clamp(s-disp.xy/vec2(1672.0,941.0),vec2(.001,.001),vec2(.999,.999));
+ // Original simulation drives the new silk plate; gentle secondary waves make
+ // the thin folds breathe and carry a bass ripple around the stationary head.
+ float edge=smoothstep(.06,.37,abs(s.x-.5));
+ float breathe=sin(s.y*11.0+s.x*5.0+g_Time*.81);
+ float wave=sin(s.y*13.0-s.x*7.0-g_Time*2.15);
+ float strength=max(u_Drive.x,.35*rawBass);
+ vec2 graceful=vec2(.007*breathe+.009*strength*wave,.006*sin(s.x*8.0+s.y*5.0-g_Time*.65)+.009*strength*sin(s.y*12.0+g_Time*2.1));
+ vec2 coord=clamp(s-disp.xy/vec2(1672.0,941.0)*.84+graceful*edge,vec2(.001,.001),vec2(.999,.999));
  vec3 c=texture(g_Texture1,coord*g_Texture1Resolution.zw/g_Texture1Resolution.xy).rgb;
- float m=clamp((c.r-c.b-7.0/255.0)*4.845,0.0,1.0),grain=clamp((c.g-2.0/255.0)*10.455,0.0,1.0);
- c=c*(1.0+light.x+light.z*m+light.y*.014)+vec3(1.0,.878,.736)*(light.y*grain/255.0);
- return max(c,vec3(0.0,0.0,0.0));
+ float gold=clamp((c.r-c.b-.025)*4.6,0.0,1.0);
+ float detail=clamp(c.g*6.0,0.0,1.0);
+ c=c*(1.04+light.x*.52+light.z*.24*gold+light.y*.009)+vec3(1.0,.79,.43)*gold*(.05*strength+.025*u_Drive.w);
+ c+=vec3(.025,.022,.018)*detail*edge*(.4+.6*breathe)*strength;
+ float vign=1.0-.16*smoothstep(.79,1.0,u.y);
+ return max(c,vec3(0.0,0.0,0.0))*vign;
 }
-vec3 silk(vec2 u,float rawBass){
- float left=step(u.x,.5);
- float zoom=clamp(u_BackgroundScale,.40,1.0);
- float span=min(.425,u_Framing.y/zoom);
- float lx=.07+u.x*2.0*span;
- float rx=.93-(1.0-u.x)*2.0*span;
- float x=mix(rx,lx,left);
- // Repeat the original fabric in its natural direction, with softened joins
- // outside the main focal area. Different offsets stagger the condemned souls.
- float yy=(u.y-.5)/zoom+.5+(1.0-zoom)*mix(.33,-.27,left);
- float q=mod(yy+.075,1.0)-.075;
- vec3 c=silkSample(vec2(x,clamp(q,0.0,1.0)),rawBass);
- if(q<.075 && zoom<.999){
-  vec3 previous=silkSample(vec2(x,clamp(q+1.0,0.0,1.0)),rawBass);
-  c=mix(previous,c,smoothstep(-.075,.075,q));
- }else if(zoom>=.999)c=silkSample(vec2(x,u.y),rawBass);
- float seam=smoothstep(.005,.15,abs(u.x-.5));
- float vign=mix(.48,1.0,smoothstep(0.0,.22,u.y))*(1.0-.39*smoothstep(.75,1.0,u.y));
- return c*seam*vign;
-}
+
 vec3 raysAt(vec2 p){
  vec2 u=(p-vec2(437.0,100.0))/vec2(802.0,800.0);
  return texture(g_Texture6,clamp(u,0.0,1.0)*g_Texture6Resolution.zw/g_Texture6Resolution.xy).rgb;
